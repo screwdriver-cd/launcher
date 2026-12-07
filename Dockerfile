@@ -63,7 +63,8 @@ RUN set -x \
    && tar -C . -ozxvf skopeo-linux.tar.gz \
    && mv skopeo.linux.arm64 skopeo \
    # Download sonar scanner cli any
-   && wget -O sonarscanner-cli-any.zip "https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-7.2.0.5079.zip" \
+   && wget -O sonarscanner-cli-any.zip "https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-8.5.0.16571.zip" \
+   && echo "4d0e8b2631974c90427a4085dd6ca8be7e3587de2055a69a96d020941e3a629e  sonarscanner-cli-any.zip" | sha256sum -c - \
    && unzip -q sonarscanner-cli-any.zip \
    && mv sonar-scanner-* sonarscanner-cli-macosx-arm64 \
    # Cleanup
@@ -156,15 +157,39 @@ RUN set -x \
    && chmod +x /usr/local/bin/dumb-init \
    && cp /usr/local/bin/dumb-init /opt/sd/dumb-init \
    # Install Sonar scanner cli
-   && export SONAR_ARCH=${TARGETARCH} \
-   && if [ "$SONAR_ARCH" = "amd64" ]; then export SONAR_ARCH=x64 ; fi \
-   && if [ "$SONAR_ARCH" = "arm64" ]; then export SONAR_ARCH=aarch64 ; fi \
-   && wget -O sonarscanner-cli-linux.zip "https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-7.2.0.5079-linux-${SONAR_ARCH}.zip" \
-   && wget -O sonarscanner-cli-macosx.zip "https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-7.2.0.5079-macosx-${SONAR_ARCH}.zip" \
+   && export SONAR_VERSION=8.5.0.16571 \
+   && if [ "$TARGETARCH" = "amd64" ]; then \
+        export SONAR_ARCH=x64 \
+          SONAR_LINUX_SHA256=62a200079f5ed38682e59ce5fb507f75b7a3c8dd672cfaf647be15a2406422cd \
+          SONAR_MACOSX_SHA256=16a55756b3d6470e3a4b1197ef297b2f83023eafceb6cb822cb50b89ec963592 ; fi \
+   && if [ "$TARGETARCH" = "arm64" ]; then \
+        export SONAR_ARCH=aarch64 \
+          SONAR_LINUX_SHA256=7f6e2d95375765edcf02f370185f5d5976da55b3f8f3ef594d46f207abefb9d8 \
+          SONAR_MACOSX_SHA256=b4470a59d7705ac6283caf50664afc45f58a3226eb3e5eef3a782c371e63bd57 ; fi \
+   && wget -O sonarscanner-cli-linux.zip "https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-${SONAR_VERSION}-linux-${SONAR_ARCH}.zip" \
+   && wget -O sonarscanner-cli-macosx.zip "https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-${SONAR_VERSION}-macosx-${SONAR_ARCH}.zip" \
+   && echo "${SONAR_LINUX_SHA256}  sonarscanner-cli-linux.zip" | sha256sum -c - \
+   && echo "${SONAR_MACOSX_SHA256}  sonarscanner-cli-macosx.zip" | sha256sum -c - \
    && unzip -q sonarscanner-cli-linux.zip \
    && unzip -q sonarscanner-cli-macosx.zip \
    && mv sonar-scanner-*-linux-* sonarscanner-cli-linux \
    && mv sonar-scanner-*-macosx-* sonarscanner-cli-macosx \
+   # The linux-aarch64 and macosx-aarch64 zips bundle JRE 21.0.13+9, which 21.0.13.1+2 supersedes
+   # with security fixes; replace both with the Temurin 21.0.13.1+2 JRE, the same version the
+   # x64 zips bundle.
+   && if [ "$TARGETARCH" = "arm64" ]; then \
+        export TEMURIN_URL="https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2" \
+        && wget -O sonar-jre-linux.tar.gz "${TEMURIN_URL}/OpenJDK21U-jre_aarch64_linux_hotspot_21.0.13.1_2.tar.gz" \
+        && wget -O sonar-jre-macosx.tar.gz "${TEMURIN_URL}/OpenJDK21U-jre_aarch64_mac_hotspot_21.0.13.1_2.tar.gz" \
+        && echo "52bc58323d9266538a6361a3cf8365fc1186dd9510d7f33f623681c4aabb7e72  sonar-jre-linux.tar.gz" | sha256sum -c - \
+        && echo "848feb1906c7de79de4f8391636042193fbd46eff86e26299506c4656f62c260  sonar-jre-macosx.tar.gz" | sha256sum -c - \
+        && mkdir sonar-jre-linux sonar-jre-macosx \
+        && tar -C sonar-jre-linux -xzf sonar-jre-linux.tar.gz \
+        && tar -C sonar-jre-macosx -xzf sonar-jre-macosx.tar.gz \
+        && rm -rf sonarscanner-cli-linux/jre sonarscanner-cli-macosx/jre \
+        && mv sonar-jre-linux/jdk-*-jre sonarscanner-cli-linux/jre \
+        && mv sonar-jre-macosx/jdk-*-jre/Contents/Home sonarscanner-cli-macosx/jre \
+        && rm -rf sonar-jre-linux sonar-jre-macosx sonar-jre-linux.tar.gz sonar-jre-macosx.tar.gz ; fi \
    # Install skopeo
    && chmod +x skopeo \
    # Install zstd linux
